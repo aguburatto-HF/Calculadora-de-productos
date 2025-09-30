@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora de Costos y Proyecciones</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .card { background-color: white; border-radius: 0.75rem; padding: 1.5rem; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); margin-bottom: 1.5rem; transition: background-color 0.3s, border-color 0.3s; }
+        .card.is-unprofitable { background-color: #fff1f2; border: 1px solid #fda4af; }
+        .input-group { display: flex; flex-direction: column; margin-bottom: 1rem; }
+        .input-group label { font-weight: 500; color: #374151; margin-bottom: 0.5rem; }
+        .input-group input { padding: 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s; }
+        .input-group input:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgb(59 130 246 / 0.2); }
+        .output-group { display: flex; justify-content: space-between; align-items: center; padding: 1rem 0; border-bottom: 1px solid #e5e7eb; }
+        .output-group:last-child { border-bottom: none; }
+        .output-group .label { font-weight: 500; color: #4b5563; }
+        .output-group .value { font-weight: 600; font-size: 1.125rem; }
+        .positive { color: #16a34a; } .negative { color: #dc2626; } .neutral { color: #52525b; }
+        .total { font-weight: 700 !important; font-size: 1.25rem !important; border-top: 2px solid #9ca3af; padding-top: 1rem; margin-top: 1rem; }
+        h2 { font-size: 1.5rem; font-weight: 700; margin-bottom: 1.5rem; color: #111827; border-bottom: 2px solid #e5e7eb; padding-bottom: 0.75rem; }
+        h3.card-title { font-size: 1.25rem; font-weight: 600; color: #1f2937; margin-bottom: 1rem; }
+        .tab-button { padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; transition: background-color 0.2s, color 0.2s; border: 1px solid transparent; }
+        .tab-button.active { background-color: #3b82f6; color: white; }
+        .tab-button:not(.active) { background-color: white; color: #374151; border-color: #d1d5db; }
+        .tab-content { display: none; } .tab-content.active { display: block; }
+        .projection-table { width: 100%; border-collapse: collapse; margin-top: 1.5rem; }
+        .projection-table th, .projection-table td { padding: 0.75rem; text-align: right; border: 1px solid #e5e7eb; }
+        .projection-table th { background-color: #f9fafb; font-weight: 600; }
+        .projection-table .label-col { text-align: left; font-weight: 500; }
+        .product-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
+        .product-row input { margin-bottom: 0 !important; }
+        .product-row .delete-btn { background: none; border: none; color: #ef4444; cursor: pointer; padding: 0.5rem; }
+        .add-btn { background-color: #2563eb; color: white; font-weight: 500; padding: 0.5rem 1rem; border-radius: 0.5rem; transition: background-color 0.2s; }
+        .add-btn:hover { background-color: #1d4ed8; }
+        .add-detail-btn { background-color: #3b82f6; color: white; font-weight: bold; font-size: 1.25rem; line-height: 1; border-radius: 9999px; width: 2.25rem; height: 2.25rem; flex-shrink: 0; border: none; cursor: pointer; transition: background-color 0.2s; }
+        .add-detail-btn:hover { background-color: #2563eb; }
+    </style>
+</head>
+<body class="p-4 sm:p-6 md:p-8">
+    <div class="max-w-7xl mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-800">Panel de Costos y Proyecciones</h1>
+            <p class="text-gray-600 mt-2">Herramienta para análisis de rentabilidad en modelos de fabricación y reventa.</p>
+        </header>
+
+        <!-- Tabs -->
+        <div class="flex items-center justify-between mb-6">
+            <div class="flex space-x-2 border border-gray-200 rounded-lg p-1 bg-gray-100">
+                <button id="tab-calculator" class="tab-button active">Calculadora Mensual</button>
+                <button id="tab-projection" class="tab-button">Panel de Proyección</button>
+            </div>
+            <button id="exportPdfBtn" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition duration-300 flex items-center space-x-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm5 6a1 1 0 10-2 0v3.586l-1.293-1.293a1 1 0 10-1.414 1.414l3 3a1 1 0 001.414 0l3-3a1 1 0 00-1.414-1.414L11 11.586V8z" clip-rule="evenodd" /></svg>
+                <span>Exportar a PDF</span>
+            </button>
+        </div>
+        
+        <!-- Tab Content -->
+        <div id="calculator-content" class="tab-content active">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Columna de Entradas de Datos -->
+                <div class="lg:col-span-1 space-y-6">
+                    <div class="card">
+                        <h3 class="card-title">Productos de Fabricación Interna</h3>
+                        <div id="manufactured-products-list"></div>
+                        <button onclick="addManufacturedProduct()" class="add-btn mt-2">Agregar Producto</button>
+                    </div>
+                    <div class="card">
+                        <h3 class="card-title">Productos de Reventa (Importados)</h3>
+                        <div id="resale-products-list"></div>
+                        <button onclick="addResaleProduct()" class="add-btn mt-2">Agregar Producto</button>
+                    </div>
+                    <div class="card">
+                        <h3 class="card-title">Costos Generales del Mes</h3>
+                        <div class="input-group">
+                            <label>Costo Variable Unitario (Solo Fabricación)</label>
+                            <div class="flex items-center space-x-2">
+                                <input type="number" id="unitVariableCost" value="0" class="flex-grow">
+                                <button class="add-detail-btn" data-target="unitVariableCost" title="Detallar costo variable unitario">+</button>
+                            </div>
+                        </div>
+                        <div class="input-group">
+                            <label>Costos Fijos Totales Mensuales</label>
+                            <div class="flex items-center space-x-2">
+                                <input type="number" id="monthlyFixedCosts" value="0" class="flex-grow">
+                                <button class="add-detail-btn" data-target="monthlyFixedCosts" title="Detallar costos fijos">+</button>
+                            </div>
+                        </div>
+                        <div class="input-group">
+                            <label>Inversiones Mensuales</label>
+                            <div class="flex items-center space-x-2">
+                                <input type="number" id="investments" value="0" class="flex-grow">
+                                <button class="add-detail-btn" data-target="investments" title="Detallar inversiones">+</button>
+                            </div>
+                        </div>
+                        <div class="input-group"><label>% Comisión Venta Fabricados</label><input type="number" id="commissionManufactured" value="0"></div>
+                        <div class="input-group"><label>% Comisión Venta Reventa</label><input type="number" id="commissionResale" value="0"></div>
+                    </div>
+                </div>
+
+                <!-- Columna de Resultados -->
+                <div id="results-column" class="lg:col-span-2">
+                    <div id="results-card" class="card">
+                        <h2 id="resultsTitle">Resultados del Mes</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8 text-center">
+                            <div class="bg-green-100 p-4 rounded-lg"><h3 class="text-sm font-semibold text-green-800 uppercase">Ingresos Totales</h3><p id="summaryTotalIncome" class="text-2xl font-bold text-green-700 mt-1">$0</p></div>
+                            <div class="bg-red-100 p-4 rounded-lg"><h3 class="text-sm font-semibold text-red-800 uppercase">Costos Totales</h3><p id="summaryTotalCosts" class="text-2xl font-bold text-red-700 mt-1">$0</p></div>
+                            <div class="bg-blue-100 p-4 rounded-lg"><h3 class="text-sm font-semibold text-blue-800 uppercase">Margen Neto</h3><p id="summaryNetMargin" class="text-2xl font-bold text-blue-700 mt-1">$0</p></div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-12">
+                            <div>
+                                <h3 class="font-bold text-lg mb-2 text-gray-700">Desglose de Ingresos y Egresos</h3>
+                                <div class="output-group"><span class="label">Ingresos por Ventas</span><span class="value positive" id="totalIncome">$0</span></div>
+                                <div class="output-group"><span class="label">(-) Costos de Compra (Reventa)</span><span class="value negative" id="totalPurchaseCosts">$0</span></div>
+                                <div class="output-group"><span class="label">(-) Costos Variables (Fabricación)</span><span class="value negative" id="totalVariableCosts">$0</span></div>
+                                <div class="output-group"><span class="label">(-) Comisiones Totales</span><span class="value negative" id="totalCommissions">$0</span></div>
+                                <div class="output-group"><span class="label">(-) Costos Fijos e Inversión</span><span class="value negative" id="totalFixedCosts">$0</span></div>
+                                <div class="output-group total"><span class="label">Margen de Ganancia Neto</span><span class="value neutral" id="netMargin">$0</span></div>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-lg mb-2 text-gray-700">Análisis y Punto de Equilibrio</h3>
+                                <div class="output-group"><span class="label">Margen Contribución Ponderado</span><span class="value positive" id="weightedContributionMargin">$0</span></div>
+                                <div class="output-group"><span class="label">Unidades Totales a Vender</span><span class="value neutral" id="totalUnitsBreakdown">0 Fab. / 0 Rev.</span></div>
+                                <div class="output-group total"><span class="label">P. Equilibrio (Unidades Totales/Mes)</span><span class="value neutral" id="breakEvenUnits">0</span></div>
+                                <div class="mt-4 p-4 bg-gray-50 rounded-lg"><p class="text-sm text-gray-600 text-center">Necesitas vender un total de <strong id="breakEvenUnitsText" class="text-gray-800">0 unidades</strong> para cubrir costos.</p></div>
+                            </div>
+                        </div>
+                    </div>
+                     <div id="recommendations-card" class="card mt-8" style="display: none;">
+                        <h2 class="text-xl font-bold text-yellow-800 mb-4">Recomendaciones para Mejorar el Escenario</h2>
+                        <p id="recommendations-text" class="text-gray-700"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="projection-content" class="tab-content">
+            <div class="card">
+                <h2 id="projectionTitle">Panel de Proyección a 12 Meses</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 border rounded-lg bg-gray-50 mb-6">
+                    <div class="input-group"><label>Crecimiento Mensual de Ventas (%)</label><input type="number" id="monthlyGrowth" value="0" class="bg-white"></div>
+                    <div class="input-group"><label>Inversión Futura (Monto)</label><input type="number" id="futureInvestmentAmount" value="0" class="bg-white"></div>
+                    <div class="input-group"><label>Mes de la Inversión (1-12)</label><input type="number" id="futureInvestmentMonth" value="1" min="1" max="12" class="bg-white"></div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table id="projection-table" class="projection-table"></table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for Detailed Costs -->
+    <div id="detailModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-lg">
+            <h3 id="modalTitle" class="text-xl font-bold mb-4">Detalle de Costos</h3>
+            <div id="modalItemList" class="space-y-2 max-h-64 overflow-y-auto pr-2 mb-4">
+                <!-- Items will be injected here by JavaScript -->
+            </div>
+            <div class="flex justify-between items-center mt-4 pt-4 border-t">
+                 <button id="modalAddItemBtn" class="add-btn">Agregar Ítem</button>
+                 <button id="modalCloseBtn" class="bg-gray-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-gray-600 transition-colors">Cerrar y Aplicar</button>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+    window.jsPDF = window.jspdf.jsPDF;
+
+    // --- GLOBAL STATE FOR DETAILED COSTS ---
+    let detailedCosts = {
+        unitVariableCost: [],
+        monthlyFixedCosts: [],
+        investments: []
+    };
+    let currentModalTarget = null;
+
+    // --- MODAL FUNCTIONS ---
+    const modal = document.getElementById('detailModal');
+    function openModal(target) {
+        currentModalTarget = target;
+        const labels = {
+            unitVariableCost: 'Costo Variable Unitario',
+            monthlyFixedCosts: 'Costos Fijos Mensuales',
+            investments: 'Inversiones Mensuales'
+        };
+        document.getElementById('modalTitle').textContent = `Detalle de ${labels[target]}`;
+        renderModalContent();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function closeModal() {
+        updateTotalFromDetails();
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        currentModalTarget = null;
+    }
+
+    function renderModalContent() {
+        const list = document.getElementById('modalItemList');
+        list.innerHTML = '';
+        const items = detailedCosts[currentModalTarget];
+        if (items.length === 0) {
+            list.innerHTML = '<p class="text-gray-500 text-center py-4">No hay ítems detallados. Agregue uno para comenzar.</p>';
+            return;
+        }
+        items.forEach((item, index) => {
+            const itemEl = document.createElement('div');
+            itemEl.className = 'flex items-center space-x-2';
+            itemEl.innerHTML = `
+                <input type="text" placeholder="Descripción" value="${item.description}" class="flex-grow p-2 border rounded" data-index="${index}" data-field="description">
+                <input type="number" placeholder="Valor" value="${item.value}" class="w-32 p-2 border rounded" data-index="${index}" data-field="value">
+                <button class="delete-btn" data-index="${index}" title="Eliminar ítem">✖</button>
+            `;
+            list.appendChild(itemEl);
+        });
+    }
+
+    function addDetailItem() {
+        if (!currentModalTarget) return;
+        detailedCosts[currentModalTarget].push({ description: '', value: 0 });
+        renderModalContent();
+    }
+
+    function handleModalChange(e) {
+        const target = e.target;
+        const index = target.dataset.index;
+        if (!currentModalTarget || index === undefined) return;
+
+        if (target.classList.contains('delete-btn')) {
+            detailedCosts[currentModalTarget].splice(index, 1);
+            renderModalContent();
+        } else if (target.matches('input')) {
+            const field = target.dataset.field;
+            const value = field === 'value' ? parseFloat(target.value) || 0 : target.value;
+            detailedCosts[currentModalTarget][index][field] = value;
+        }
+    }
+    
+    function updateTotalFromDetails() {
+        if (!currentModalTarget) return;
+        const total = detailedCosts[currentModalTarget].reduce((sum, item) => sum + (item.value || 0), 0);
+        const targetInput = document.getElementById(currentModalTarget);
+        
+        if (detailedCosts[currentModalTarget].length > 0) {
+            targetInput.value = total;
+            targetInput.classList.add('bg-blue-50');
+            targetInput.classList.add('border-blue-300');
+        }
+        calculate();
+    }
+
+
+    // --- DYNAMIC PRODUCT ROW FUNCTIONS ---
+    let manufacturedProductId = 0;
+    function addManufacturedProduct(name = '', qty = 0, price = 0) {
+        manufacturedProductId++;
+        const list = document.getElementById('manufactured-products-list');
+        const row = document.createElement('div');
+        row.className = 'product-row';
+        row.id = `m-prod-${manufacturedProductId}`;
+        row.innerHTML = `
+            <input type="text" placeholder="Nombre Producto" value="${name}" class="m-name">
+            <input type="number" placeholder="Cantidad" value="${qty}" class="m-qty">
+            <input type="number" placeholder="Precio Venta" value="${price}" class="m-price">
+            <button class="delete-btn" onclick="this.parentElement.remove(); calculate();">✖</button>
+        `;
+        list.appendChild(row);
+    }
+
+    let resaleProductId = 0;
+    function addResaleProduct(name = '', qty = 0, price = 0, cost = 0) {
+        resaleProductId++;
+        const list = document.getElementById('resale-products-list');
+        const row = document.createElement('div');
+        row.className = 'product-row';
+        row.id = `r-prod-${resaleProductId}`;
+        row.innerHTML = `
+            <input type="text" placeholder="Nombre Producto" value="${name}" class="r-name" style="grid-column: span 1;">
+            <input type="number" placeholder="Cantidad" value="${qty}" class="r-qty">
+            <input type="number" placeholder="Precio Venta" value="${price}" class="r-price">
+            <input type="number" placeholder="Costo Compra" value="${cost}" class="r-cost">
+            <button class="delete-btn" onclick="this.parentElement.remove(); calculate();" style="grid-column: 5;">✖</button>
+        `;
+        row.style.gridTemplateColumns = '1fr 1fr 1fr 1fr auto';
+        list.appendChild(row);
+    }
+
+    // --- CORE CALCULATION LOGIC ---
+    function getSalesData() {
+        const data = {
+            manufactured: { units: 0, income: 0, products: [] },
+            resale: { units: 0, income: 0, purchaseCost: 0, products: [] },
+            total: { units: 0, income: 0 }
+        };
+
+        document.querySelectorAll('#manufactured-products-list .product-row').forEach(row => {
+            const qty = parseFloat(row.querySelector('.m-qty').value) || 0;
+            const price = parseFloat(row.querySelector('.m-price').value) || 0;
+            if (qty > 0 && price > 0) {
+                data.manufactured.units += qty;
+                data.manufactured.income += qty * price;
+                data.manufactured.products.push({ qty, price });
+            }
+        });
+
+        document.querySelectorAll('#resale-products-list .product-row').forEach(row => {
+            const qty = parseFloat(row.querySelector('.r-qty').value) || 0;
+            const price = parseFloat(row.querySelector('.r-price').value) || 0;
+            const cost = parseFloat(row.querySelector('.r-cost').value) || 0;
+            if (qty > 0 && price > 0) {
+                data.resale.units += qty;
+                data.resale.income += qty * price;
+                data.resale.purchaseCost += qty * cost;
+                data.resale.products.push({ qty, price, cost });
+            }
+        });
+
+        data.total.units = data.manufactured.units + data.resale.units;
+        data.total.income = data.manufactured.income + data.resale.income;
+        return data;
+    }
+
+    function calculate() {
+        const salesData = getSalesData();
+        const unitVariableCost = parseFloat(document.getElementById('unitVariableCost').value) || 0;
+        const monthlyFixedCosts = parseFloat(document.getElementById('monthlyFixedCosts').value) || 0;
+        const investments = parseFloat(document.getElementById('investments').value) || 0;
+        const commissionManufactured = parseFloat(document.getElementById('commissionManufactured').value) || 0;
+        const commissionResale = parseFloat(document.getElementById('commissionResale').value) || 0;
+        const totalVariableCosts = salesData.manufactured.units * unitVariableCost;
+        const totalPurchaseCosts = salesData.resale.purchaseCost;
+        const commissionAmountM = salesData.manufactured.income * (commissionManufactured / 100);
+        const commissionAmountR = salesData.resale.income * (commissionResale / 100);
+        const totalCommissions = commissionAmountM + commissionAmountR;
+        const totalFixedCostsAndInvestments = monthlyFixedCosts + investments;
+        const totalCosts = totalVariableCosts + totalPurchaseCosts + totalCommissions + totalFixedCostsAndInvestments;
+        const netMargin = salesData.total.income - totalCosts;
+        
+        let weightedCM = 0;
+        let breakEvenUnits = 0;
+        if (salesData.total.units > 0) {
+            let totalCM = 0;
+            salesData.manufactured.products.forEach(p => { totalCM += (p.price - unitVariableCost) * p.qty; });
+            salesData.resale.products.forEach(p => { totalCM += (p.price - p.cost) * p.qty; });
+            weightedCM = totalCM / salesData.total.units;
+            breakEvenUnits = weightedCM > 0 ? totalFixedCostsAndInvestments / weightedCM : 0;
+        }
+
+        const breakEvenUnitsM = breakEvenUnits * (salesData.manufactured.units / salesData.total.units || 0);
+        const breakEvenUnitsR = breakEvenUnits * (salesData.resale.units / salesData.total.units || 0);
+
+        updateUI({ ...salesData, totalVariableCosts, totalPurchaseCosts, totalCommissions, totalFixedCostsAndInvestments, totalCosts, netMargin, weightedCM, breakEvenUnits, breakEvenUnitsM, breakEvenUnitsR });
+    }
+
+    function updateUI(data) {
+        const currency = val => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(val);
+        const number = val => new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }).format(val);
+        document.getElementById('summaryTotalIncome').textContent = currency(data.total.income);
+        document.getElementById('summaryTotalCosts').textContent = currency(data.totalCosts);
+        document.getElementById('summaryNetMargin').textContent = currency(data.netMargin);
+        document.getElementById('totalIncome').textContent = currency(data.total.income);
+        document.getElementById('totalPurchaseCosts').textContent = currency(data.totalPurchaseCosts);
+        document.getElementById('totalVariableCosts').textContent = currency(data.totalVariableCosts);
+        document.getElementById('totalCommissions').textContent = currency(data.totalCommissions);
+        document.getElementById('totalFixedCosts').textContent = currency(data.totalFixedCostsAndInvestments);
+        document.getElementById('netMargin').textContent = currency(data.netMargin);
+        document.getElementById('weightedContributionMargin').textContent = currency(data.weightedCM || 0);
+        document.getElementById('breakEvenUnits').textContent = number(Math.ceil(data.breakEvenUnits));
+        document.getElementById('breakEvenUnitsText').textContent = `${number(Math.ceil(data.breakEvenUnits))} unidades`;
+        document.getElementById('totalUnitsBreakdown').textContent = `${number(Math.ceil(data.breakEvenUnitsM))} Fab. / ${number(Math.ceil(data.breakEvenUnitsR))} Rev.`;
+        
+        const resultsCard = document.getElementById('results-card');
+        const recCard = document.getElementById('recommendations-card');
+        resultsCard.classList.toggle('is-unprofitable', data.netMargin < 0);
+        document.getElementById('summaryNetMargin').classList.toggle('text-red-700', data.netMargin < 0);
+        document.getElementById('summaryNetMargin').classList.toggle('text-green-700', data.netMargin >= 0);
+
+        if (data.netMargin < 0 && data.total.income > 0) {
+            let recommendation = 'El margen neto es negativo. Focos de optimización: ';
+            const costStructure = [{ name: 'Costos de Compra', value: data.totalPurchaseCosts }, { name: 'Costos Variables de Fabricación', value: data.totalVariableCosts }, { name: 'Costos Fijos', value: data.totalFixedCostsAndInvestments },].sort((a, b) => b.value - a.value);
+            recommendation += `el mayor costo parece ser en **${costStructure[0].name}**. Considera renegociar con proveedores, optimizar la producción o reducir gastos fijos. Evalúa también si un ajuste en los precios de venta es viable.`;
+            document.getElementById('recommendations-text').innerHTML = recommendation;
+            recCard.style.display = 'block';
+        } else {
+            recCard.style.display = 'none';
+        }
+
+        updateProjectionTable();
+    }
+
+    // --- PROJECTION LOGIC ---
+    function updateProjectionTable() {
+        const currency = val => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(val);
+        const growth = (parseFloat(document.getElementById('monthlyGrowth').value) || 0) / 100;
+        const futureInvestAmount = parseFloat(document.getElementById('futureInvestmentAmount').value) || 0;
+        const futureInvestMonth = parseInt(document.getElementById('futureInvestmentMonth').value) || 0;
+        let tableHTML = `<thead><tr><th class="label-col">Concepto</th>${Array.from({length: 12}, (_, i) => `<th>Mes ${i + 1}</th>`).join('')}</tr></thead><tbody>`;
+        const initialSales = getSalesData();
+        const unitVariableCost = parseFloat(document.getElementById('unitVariableCost').value) || 0;
+        const fixedCosts = parseFloat(document.getElementById('monthlyFixedCosts').value) || 0;
+        const baseInvestments = parseFloat(document.getElementById('investments').value) || 0;
+        const commM = (parseFloat(document.getElementById('commissionManufactured').value) || 0) / 100;
+        const commR = (parseFloat(document.getElementById('commissionResale').value) || 0) / 100;
+        let cumulativeFlow = 0;
+        let monthlyProjections = [];
+
+        for (let i = 0; i < 12; i++) {
+            const growthFactor = Math.pow(1 + growth, i);
+            const incomeM = initialSales.manufactured.income * growthFactor;
+            const incomeR = initialSales.resale.income * growthFactor;
+            const income = incomeM + incomeR;
+            const purchaseCosts = initialSales.resale.purchaseCost * growthFactor;
+            const variableCosts = (initialSales.manufactured.units * unitVariableCost) * growthFactor;
+            const commissions = (incomeM * commM) + (incomeR * commR);
+            const monthlyInvestment = baseInvestments + (i + 1 === futureInvestMonth ? futureInvestAmount : 0);
+            const totalFixed = fixedCosts + monthlyInvestment;
+            const margin = income - (purchaseCosts + variableCosts + commissions + totalFixed);
+            cumulativeFlow += margin;
+            monthlyProjections.push({ income, variableCosts, purchaseCosts, totalFixed, commissions, margin, cumulativeFlow });
+        }
+        
+        const rows = [{ label: 'Ingresos', key: 'income'}, { label: '(-) Costos de Compra', key: 'purchaseCosts'}, { label: '(-) Costos Variables', key: 'variableCosts'}, { label: '(-) Comisiones', key: 'commissions'}, { label: '(-) Fijos e Inversión', key: 'totalFixed'}, { label: 'Margen Neto Mensual', key: 'margin', isTotal: true}, { label: 'Flujo Acumulado', key: 'cumulativeFlow', isCumulative: true},];
+        rows.forEach(row => {
+            tableHTML += `<tr><td class="label-col ${row.isTotal ? 'font-bold' : ''}">${row.label}</td>`;
+            monthlyProjections.forEach(month => {
+                const cellValue = month[row.key];
+                const textColor = cellValue < 0 && row.key !== 'cumulativeFlow' ? 'text-red-600' : (cellValue < 0 ? 'text-blue-600' : 'text-gray-800');
+                tableHTML += `<td class="${textColor} ${row.isTotal || row.isCumulative ? 'font-semibold bg-gray-50' : ''}">${currency(cellValue)}</td>`;
+            });
+            tableHTML += `</tr>`;
+        });
+        document.getElementById('projection-table').innerHTML = tableHTML + '</tbody>';
+    }
+
+    // --- INITIALIZATION AND EVENT LISTENERS ---
+    function setupTabs() {
+        const tabs = document.querySelectorAll('.tab-button');
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                tabs.forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                const contentId = tab.id === 'tab-calculator' ? 'calculator-content' : 'projection-content';
+                document.getElementById(contentId).classList.add('active');
+            });
+        });
+    }
+
+    function exportPDF() {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        const resultsElement = document.getElementById('results-column');
+        doc.setFont('Helvetica', 'bold');
+        doc.setFontSize(18);
+        doc.text(`Reporte de Costos Mensual`, 14, 22);
+        doc.setFont('Helvetica', 'normal');
+        doc.setFontSize(11);
+        doc.setTextColor(100);
+        doc.text(`Fecha de generación: ${new Date().toLocaleDateString('es-AR')}`, 14, 28);
+        html2canvas(resultsElement, { scale: 2 }).then(canvas => {
+            const imgData = canvas.toDataURL('image/png');
+            const imgProps= doc.getImageProperties(imgData);
+            const pdfWidth = doc.internal.pageSize.getWidth();
+            const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+            doc.addImage(imgData, 'PNG', 10, 40, pdfWidth - 20, pdfHeight - 20);
+            doc.save(`Reporte_Costos.pdf`);
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('calculator-content').addEventListener('input', (e) => {
+            if (e.target.tagName === 'INPUT') {
+                const detailedInputIds = ['unitVariableCost', 'monthlyFixedCosts', 'investments'];
+                if (detailedInputIds.includes(e.target.id)) {
+                    e.target.classList.remove('bg-blue-50', 'border-blue-300');
+                    detailedCosts[e.target.id] = [];
+                }
+                calculate();
+            }
+        });
+        document.getElementById('projection-content').addEventListener('input', (e) => {
+            if (e.target.tagName === 'INPUT') updateProjectionTable();
+        });
+        document.getElementById('exportPdfBtn').addEventListener('click', exportPDF);
+        
+        document.querySelectorAll('.add-detail-btn').forEach(btn => {
+            btn.addEventListener('click', () => openModal(btn.dataset.target));
+        });
+        document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+        document.getElementById('modalAddItemBtn').addEventListener('click', addDetailItem);
+        document.getElementById('modalItemList').addEventListener('input', handleModalChange);
+        document.getElementById('modalItemList').addEventListener('click', handleModalChange);
+        
+        setupTabs();
+        addManufacturedProduct('Producto Fabricado Ejemplo', 100, 1500);
+        addResaleProduct('Producto Reventa Ejemplo', 200, 1000, 600);
+        calculate();
+    });
+    </script>
+</body>
+</html>
+
+
